@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Ritmo — Timer de Treino</title>
+<meta name="description" content="Timer de série e descanso para treino de academia, com bip automático." />
+<meta name="theme-color" content="#0E0F11" />
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.json" />
+<link rel="icon" href="icons/icon-192.png" />
+<link rel="apple-touch-icon" href="icons/icon-192.png" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Ritmo" />
+
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #0E0F11; color: #F2F0EA;
+    font-family: 'Archivo Narrow', 'Arial Narrow', Arial, sans-serif;
+    overscroll-behavior: none;
+    user-select: none;
+  }
+  #bg-glow {
+    position: fixed; inset: 0;
+    background: radial-gradient(circle at 50% 18%, rgba(232,71,42,0.45) 0%, rgba(0,0,0,0) 55%);
+    transition: background 0.6s ease;
+    pointer-events: none; z-index: 0;
+  }
+  .wrap {
+    position: relative; z-index: 1;
+    min-height: 100vh; min-height: 100dvh;
+    display: flex; flex-direction: column; align-items: center;
+    padding-bottom: 24px;
+  }
+  header {
+    width: 100%; max-width: 420px;
+    padding: 24px 20px 4px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  header svg { flex-shrink: 0; }
+  .brand { font-family: 'Arial Black', sans-serif; font-size: 22px; letter-spacing: 1.5px; font-weight: 700; }
+  .sub { color: #6B6F76; font-size: 13px; letter-spacing: 2px; margin-left: 2px; }
+
+  .panel { width: 100%; max-width: 420px; padding: 14px 20px 0; display: flex; flex-direction: column; align-items: center; }
+
+  .day-tabs { display: flex; gap: 8px; width: 100%; margin-bottom: 16px; }
+  .day-tab {
+    flex: 1; background: #16181B; border: 1px solid #24262B; border-radius: 12px;
+    padding: 10px 6px; text-align: center; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.5px; color: #9AA0A6; cursor: pointer; line-height: 1.3;
+    transition: all 0.2s ease;
+  }
+  .day-tab.active { border-color: #E8472A; color: #F2F0EA; background: #1F1410; }
+
+  .session-bar {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    background: #16181B; border: 1px solid #24262B; border-radius: 12px;
+    padding: 10px 14px; margin-bottom: 16px; font-size: 12px; color: #9AA0A6;
+  }
+  .session-bar b { color: #F2F0EA; font-variant-numeric: tabular-nums; font-size: 14px; }
+  .session-edit { background: none; border: none; color: #6B6F76; font-size: 16px; cursor: pointer; padding: 2px 6px; }
+
+  .exercise-name {
+    font-family: 'Arial Black', sans-serif; font-size: 19px; text-align: center;
+    margin-bottom: 4px; padding: 0 10px; min-height: 24px;
+  }
+  .exercise-progress { color: #6B6F76; font-size: 12px; letter-spacing: 1px; margin-bottom: 14px; }
+
+  .phase-pill {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 16px;
+    padding: 6px 16px; border-radius: 999px; border: 1.5px solid #E8472A;
+    color: #E8472A; font-size: 13px; letter-spacing: 3px; font-weight: 700;
+    transition: color 0.4s ease, border-color 0.4s ease;
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; transition: box-shadow 0.2s ease; }
+  .dot.running { box-shadow: 0 0 8px currentColor; }
+
+  .ring-wrap { position: relative; width: 240px; height: 240px; }
+  .ring-wrap svg { transform: rotate(-90deg); }
+  .ring-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .time { font-family: 'Arial Black', sans-serif; font-size: 64px; line-height: 1; font-variant-numeric: tabular-nums; transition: color 0.2s ease; }
+  .of-time { color: #6B6F76; font-size: 12px; letter-spacing: 2px; margin-top: 6px; }
+
+  .controls { display: flex; gap: 14px; margin-top: 24px; width: 100%; }
+  .btn-main {
+    flex: 1; border: none; border-radius: 14px; padding: 16px 0;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    color: #0E0F11; font-weight: 800; font-size: 16px; letter-spacing: 1px;
+    cursor: pointer; background: #E8472A; transition: background 0.4s ease;
+  }
+  .btn-reset, .btn-skip {
+    width: 56px; background: #1C1E22; border: 1px solid #2A2D32; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center; color: #9AA0A6; cursor: pointer;
+    font-size: 18px;
+  }
+
+  .config-toggle {
+    background: none; border: none; color: #6B6F76; font-size: 12px; letter-spacing: 2px;
+    cursor: pointer; padding: 6px 0; display: flex; align-items: center; gap: 6px; margin-top: 26px; width: 100%;
+  }
+  .config-grid { display: none; gap: 12px; margin-top: 10px; width: 100%; }
+  .config-grid.open { display: flex; }
+  .config-card {
+    flex: 1; background: #16181B; border: 1px solid #24262B; border-radius: 14px;
+    padding: 14px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  }
+  .config-label { font-size: 11px; letter-spacing: 2px; font-weight: 700; }
+  .config-row { display: flex; align-items: center; gap: 10px; }
+  .icon-btn {
+    width: 28px; height: 28px; border-radius: 8px; border: 1px solid #2A2D32;
+    background: #1C1E22; color: #F2F0EA; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    font-size: 16px; line-height: 1;
+  }
+  .config-value { font-family: 'Arial Black', sans-serif; font-size: 22px; min-width: 56px; text-align: center; font-variant-numeric: tabular-nums; }
+
+  .exlist-toggle { background: none; border: none; color: #6B6F76; font-size: 12px; letter-spacing: 2px;
+    cursor: pointer; padding: 6px 0; display: flex; align-items: center; gap: 6px; margin-top: 10px; width: 100%; }
+  .exlist { display: none; width: 100%; margin-top: 10px; flex-direction: column; gap: 8px; }
+  .exlist.open { display: flex; }
+  .exlist-item { display: flex; align-items: center; gap: 8px; background: #16181B; border: 1px solid #24262B; border-radius: 10px; padding: 6px 8px; }
+  .exlist-handle { color: #4D5057; cursor: grab; font-size: 14px; padding: 0 2px; }
+  .exlist-input {
+    flex: 1; background: transparent; border: none; color: #F2F0EA; font-size: 14px;
+    font-family: inherit; padding: 6px 4px; outline: none;
+  }
+  .exlist-remove { background: none; border: none; color: #6B6F76; font-size: 18px; cursor: pointer; padding: 0 4px; }
+  .exlist-add { display: flex; align-items: center; justify-content: center; gap: 6px; background: #1C1E22; border: 1px dashed #2A2D32;
+    border-radius: 10px; padding: 10px; color: #9AA0A6; font-size: 13px; cursor: pointer; }
+
+  .hint { color: #4D5057; font-size: 12px; text-align: center; margin-top: 22px; line-height: 1.5; max-width: 360px; }
+
+  .install-banner {
+    display: none; position: fixed; bottom: 16px; left: 16px; right: 16px; max-width: 420px; margin: 0 auto;
+    background: #16181B; border: 1px solid #2A2D32; border-radius: 14px; padding: 12px 16px;
+    align-items: center; justify-content: space-between; gap: 12px; z-index: 5; font-size: 13px;
+  }
+  .install-banner button {
+    background: #E8472A; border: none; color: #0E0F11; font-weight: 700; padding: 8px 14px; border-radius: 10px; cursor: pointer;
+  }
+
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 10;
+    align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-box {
+    background: #16181B; border: 1px solid #2A2D32; border-radius: 16px; padding: 20px;
+    width: 85%; max-width: 320px; display: flex; flex-direction: column; gap: 12px;
+  }
+  .modal-box h3 { margin: 0; font-size: 15px; letter-spacing: 1px; }
+  .modal-box input {
+    background: #1C1E22; border: 1px solid #2A2D32; border-radius: 10px; color: #F2F0EA;
+    font-size: 18px; padding: 10px; text-align: center; font-variant-numeric: tabular-nums; font-family: inherit;
+  }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions button {
+    flex: 1; padding: 10px; border-radius: 10px; border: none; font-weight: 700; cursor: pointer;
+  }
+  .modal-cancel { background: #1C1E22; color: #9AA0A6; border: 1px solid #2A2D32 !important; }
+  .modal-confirm { background: #E8472A; color: #0E0F11; }
+</style>
+</head>
+<body>
+
+<div id="bg-glow"></div>
+
+<div class="wrap">
+  <header>
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#E8472A" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6.5 6.5 17.5 17.5" /><path d="m21 21-1-1" /><path d="m3 3 1 1" />
+      <path d="m18 22 4-4" /><path d="m2 6 4-4" /><path d="m3 10 7-7" /><path d="m14 21 7-7" />
+    </svg>
+    <span class="brand">RITMO</span>
+    <span class="sub">TIMER DE TREINO</span>
+  </header>
+
+  <div class="panel">
+
+    <div class="day-tabs" id="dayTabs"></div>
+
+    <div class="session-bar">
+      <span>SESSÃO RESTANTE</span>
+      <span style="display:flex; align-items:center; gap:6px;">
+        <b id="sessionTime">60:00</b>
+        <button class="session-edit" id="sessionEditBtn">✎</button>
+      </span>
+    </div>
+
+    <div class="exercise-name" id="exerciseName">Supino reto</div>
+    <div class="exercise-progress" id="exerciseProgress">EXERCÍCIO 1 DE 5</div>
+
+    <div class="phase-pill" id="phasePill">
+      <span class="dot" id="phaseDot"></span>
+      <span id="phaseLabel">SÉRIE</span>&nbsp;·&nbsp;ROUND <span id="roundNum">1</span>
+    </div>
+
+    <div class="ring-wrap">
+      <svg width="240" height="240">
+        <circle cx="120" cy="120" r="110" fill="none" stroke="#1C1E22" stroke-width="10" />
+        <circle id="progressRing" cx="120" cy="120" r="110" fill="none" stroke="#E8472A" stroke-width="10"
+          stroke-linecap="round" stroke-dasharray="691.15" stroke-dashoffset="0"
+          style="transition: stroke-dashoffset 0.3s linear, stroke 0.4s ease;" />
+      </svg>
+      <div class="ring-center">
+        <div class="time" id="timeDisplay">0:40</div>
+        <div class="of-time" id="ofTime">DE 0:40</div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button class="btn-main" id="startPauseBtn">▶ COMEÇAR</button>
+      <button class="btn-skip" id="skipBtn" title="Pular para o próximo exercício">⏭</button>
+      <button class="btn-reset" id="resetBtn">⟲</button>
+    </div>
+
+    <button class="config-toggle" id="configToggle">⏱ AJUSTAR TEMPOS</button>
+    <div class="config-grid open" id="configGrid">
+      <div class="config-card">
+        <span class="config-label" style="color:#E8472A;">SÉRIE</span>
+        <div class="config-row">
+          <button class="icon-btn" data-target="exercise" data-delta="-5">−</button>
+          <span class="config-value" id="exerciseValue">0:40</span>
+          <button class="icon-btn" data-target="exercise" data-delta="5">+</button>
+        </div>
+      </div>
+      <div class="config-card">
+        <span class="config-label" style="color:#2BB3A3;">DESCANSO</span>
+        <div class="config-row">
+          <button class="icon-btn" data-target="rest" data-delta="-5">−</button>
+          <span class="config-value" id="restValue">1:00</span>
+          <button class="icon-btn" data-target="rest" data-delta="5">+</button>
+        </div>
+      </div>
+    </div>
+
+    <button class="exlist-toggle" id="exlistToggle">✎ EDITAR EXERCÍCIOS</button>
+    <div class="exlist" id="exlist"></div>
+    <div class="exlist" id="exlistAddWrap">
+      <div class="exlist-add" id="exlistAdd">+ ADICIONAR EXERCÍCIO</div>
+    </div>
+
+    <p class="hint">Escolha o treino do dia, ajuste os exercícios uma vez e use o app sem precisar tocar — ele avança sozinho e avisa com bip em cada troca.</p>
+  </div>
+</div>
+
+<div class="install-banner" id="installBanner">
+  <span>Instalar o Ritmo na tela inicial?</span>
+  <button id="installBtn">Instalar</button>
+</div>
+
+<div class="modal-overlay" id="sessionModal">
+  <div class="modal-box">
+    <h3>DURAÇÃO DA SESSÃO (min)</h3>
+    <input type="number" id="sessionInput" inputmode="numeric" min="5" max="180" />
+    <div class="modal-actions">
+      <button class="modal-cancel" id="sessionCancel">Cancelar</button>
+      <button class="modal-confirm" id="sessionConfirm">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
